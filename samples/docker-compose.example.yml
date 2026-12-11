@@ -1,4 +1,6 @@
-# Sanitized example. Real values live in .env on the server.
+# Simplified example. Real values live in .env on the server.
+# The database is managed Supabase Postgres (DATABASE_URL points to the pooler),
+# so there is no database service here.
 services:
   backend:
     build: ./backend
@@ -8,11 +10,6 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
     restart: unless-stopped
 
   admin:

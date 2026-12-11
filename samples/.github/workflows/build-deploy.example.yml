@@ -1,4 +1,4 @@
-# Sanitized example of the image pipeline for the AKS path.
+# Simplified example of the image pipeline for the AKS path.
 name: build-deploy
 
 on:

@@ -1,8 +1,8 @@
 # HungryKart · DevOps Case Study
 
-**HungryKart** is a live food delivery platform: a FastAPI backend, a Next.js admin panel and three Flutter apps for customers, restaurants and delivery partners, published on the Google Play Store.
+**HungryKart** is a live food delivery platform: a FastAPI backend, a Next.js admin panel and Flutter apps for customers and sellers, published on the Google Play Store.
 
-I run its deployment and server side end to end. The application code is private, so this repository documents **how the platform is built, shipped and kept secure**, with sanitized versions of the real configuration files.
+I run its deployment and server side end to end. The application code is private, so this repository documents **how the platform is built, shipped and kept secure**, with simplified example configuration files.
 
 > All hostnames, IPs, credentials and business data have been removed or replaced with placeholders.
 
@@ -14,13 +14,13 @@ I run its deployment and server side end to end. The application code is private
 flowchart LR
     subgraph Clients
         C["Customer app<br/>(Flutter)"]
-        R["Restaurant app<br/>(Flutter)"]
-        D["Delivery partner app<br/>(Flutter)"]
+        R["Seller app<br/>(Flutter)"]
         A["Admin panel<br/>(browser)"]
     end
 
     subgraph Server["Ubuntu server"]
-        N["Nginx<br/>reverse proxy · TLS"]
+        U["UFW<br/>only 80 / 443 public"]
+        N["Nginx<br/>TLS · rate limits · headers"]
         subgraph Compose["Docker Compose"]
             API["backend<br/>FastAPI · SQLAlchemy async"]
             ADM["admin<br/>Next.js"]
@@ -28,10 +28,11 @@ flowchart LR
         end
     end
 
-    DB[("PostgreSQL")]
+    DB[("Supabase<br/>Postgres + PostGIS<br/>(managed, via pooler)")]
 
-    C & R & D -->|HTTPS| N
-    A -->|HTTPS| N
+    C & R -->|HTTPS| U
+    A -->|HTTPS| U
+    U --> N
     N -->|/api| API
     N -->|admin host| ADM
     ADM --> API
@@ -41,18 +42,19 @@ flowchart LR
 
 | Layer | Stack |
 |---|---|
-| Backend | FastAPI, SQLAlchemy (async), Alembic migrations, PostgreSQL, Redis |
+| Backend | FastAPI, SQLAlchemy (async), Redis |
+| Database | Managed Supabase Postgres with PostGIS, connected through the pooler |
 | Admin panel | Next.js (TypeScript, App Router) |
-| Mobile | 3 Flutter apps, signed release builds on Google Play |
-| Runtime | Docker Compose on Ubuntu behind Nginx with Let's Encrypt TLS |
+| Mobile | Flutter apps, signed release builds on Google Play |
+| Runtime | Docker Compose (backend, admin, redis) on Ubuntu behind Nginx, UFW firewall |
 | Cloud path | Terraform for AKS + ACR, GitHub Actions to build, push and deploy images |
 
 ---
 
 ## What I own
 
-- **Releases:** every backend and admin release, including database migrations and post-deploy checks. → [docs/release-process.md](docs/release-process.md)
-- **Server security:** service user, SSH hardening, firewall, TLS, secret handling. → [docs/security-hardening.md](docs/security-hardening.md)
+- **Releases:** backend and admin releases on the production server, and rollbacks. → [docs/release-process.md](docs/release-process.md)
+- **Server security:** deploy user, UFW firewall, Nginx rate limiting and security headers, secret handling. → [docs/security-hardening.md](docs/security-hardening.md)
 - **CI/CD:** image build and deploy pipeline, and the Terraform path to AKS. → [docs/ci-cd.md](docs/ci-cd.md)
 - **Mobile releases:** signed Android builds for the Flutter apps and Play Store rollouts.
 - **Features:** I also build admin features end to end (API, database, UI), for example the pricing engine below.
@@ -67,19 +69,17 @@ sequenceDiagram
     participant GH as GitHub (main)
     participant S as Server
     Dev->>GH: merge PR
-    Dev->>S: ssh as deploy user, run deploy.sh
-    S->>S: backup database
-    S->>GH: git pull (fast-forward only)
-    S->>S: docker compose build
-    S->>S: alembic upgrade head
-    S->>S: docker compose up -d
-    S->>S: health check /healthz (retry)
-    alt health check fails
-        S->>S: restore previous images, alert
+    Dev->>S: ssh as deploy user
+    S->>GH: git pull
+    S->>S: docker compose up -d --build
+    S->>S: check containers and logs
+    alt release is broken
+        S->>S: git checkout <last good commit>
+        S->>S: docker compose up -d --build
     end
 ```
 
-The real script is summarised in [samples/deploy.sh](samples/deploy.sh).
+A simplified version of the steps is in [samples/deploy.sh](samples/deploy.sh).
 
 ---
 
@@ -103,10 +103,10 @@ Plus distance-based delivery pricing (base fee, free radius, per-km fee) and a c
 
 ```
 docs/
-  release-process.md      # step by step release + rollback
-  security-hardening.md   # what was done on the server and why
+  release-process.md      # release and rollback steps
+  security-hardening.md   # firewall, rate limits, headers, secrets
   ci-cd.md                # pipeline and Terraform/AKS path
-samples/                  # sanitized versions of real config
+samples/                  # simplified example config
   docker-compose.example.yml
   nginx.example.conf
   deploy.sh

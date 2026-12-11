@@ -1,33 +1,32 @@
 # Server security
 
-The platform runs on a single Ubuntu server, so the server itself is the main thing to protect.
+The application runs on a single Ubuntu server, so the server itself is the main thing to protect.
 
 ## Access
 
-- **SSH keys only.** `PasswordAuthentication no`, `PermitRootLogin no`.
-- **Separate users.** A personal admin user with limited `sudo`, and a `deploy` user that can only run Docker and the deploy script.
-- **Service user without a login shell** owns the application directory (`/usr/sbin/nologin`).
-- **Firewall (UFW):** only 22, 80 and 443 are open. PostgreSQL and Redis are never exposed to the internet.
+- Deploys are done by a separate **`deploy`** user, not by root.
+- **Firewall (UFW)** is active. Only ports 80 and 443 are open for public web traffic.
+- The database is **managed Supabase Postgres** (with PostGIS), reached through the Supabase pooler, so no database port is opened on the server.
+- Redis runs only inside the Docker Compose network.
 
 ## Traffic
 
-- **Nginx** is the only public entry point. Containers bind to `127.0.0.1`.
-- **TLS** from Let's Encrypt with automatic renewal; HTTP redirects to HTTPS.
-- Security headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`) and a request body size limit.
-- Rate limiting on authentication endpoints.
+Nginx is the public entry point in front of the containers.
+
+**Rate limiting** with `limit_req`:
+
+| Zone | Limit | Burst |
+|---|---|---|
+| API | 20 requests/second per client | 60 |
+| Admin panel | 10 requests/second per client | — |
+
+A client that goes over the limit gets **HTTP 429** instead of reaching the backend.
+
+**Security headers:**
+- API: a shared Nginx snippet, `api-security-headers.conf`, is included in the API server block.
+- Admin panel: headers are set in the Next.js config, so they ship with the app itself.
 
 ## Secrets
 
-- Secrets live only in `.env` files on the server with `chmod 600`, owned by the service user.
-- `.env` is in `.gitignore`; the repo only has `.env.example` with placeholder values.
-- The Android release keystore and its passwords are kept outside the repository and referenced through `key.properties`.
-
-## Containers
-
-- Images built from slim base images, application runs as a non-root user.
-- `restart: unless-stopped` and Docker health checks so a crashed service comes back on its own.
-- Redis has no published port and is only reachable on the internal Compose network.
-
-## Backups
-
-- Database dump before every release, plus a scheduled daily dump kept for 7 days.
+- Runtime secrets live in `.env` on the server and are not committed to git.
+- The Android release keystore is kept outside the repository and referenced through `key.properties` in each app.

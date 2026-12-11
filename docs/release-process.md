@@ -1,39 +1,39 @@
 # Release process
 
-Releases are run by a dedicated `deploy` user on the server. Nobody deploys as root.
+Releases are done on the server by a dedicated `deploy` user, not as root.
 
 ## Before the release
 
 1. The change is merged to `main` through a pull request.
-2. If the change has a database migration, the Alembic revision is reviewed: does it lock a big table? Can it be reversed?
-3. Mobile apps are checked against the API change: old app versions on users' phones must keep working, so endpoints are changed in a backward-compatible way first.
+2. Mobile apps are checked against the API change: older app versions on users' phones must keep working, so endpoints are changed in a backward-compatible way first.
+3. The commit that is currently running is noted, so there is a known good point to go back to.
 
 ## Release
 
 ```bash
 ssh deploy@<server>
-cd /srv/hungrykart
-./deploy.sh
+cd <app-dir>
+git rev-parse --short HEAD      # note the current (known good) commit
+git pull
+docker compose up -d --build
+docker compose ps
+docker compose logs -f --since 5m backend
 ```
 
-What the script does:
+Images are built on the server from the checked-out code, so the running version is always the commit that is checked out.
 
-| Step | Why |
-|---|---|
-| `pg_dump` to a timestamped file | a restore point before the schema changes |
-| `git pull --ff-only` | refuses to deploy if the server copy has diverged |
-| `docker compose build` | builds new images while the old containers keep serving |
-| `alembic upgrade head` | runs migrations in a one-off container |
-| `docker compose up -d` | swaps containers; Nginx keeps accepting connections |
-| health check loop | `/healthz` must return 200 within 60 seconds |
+## Rollback
 
-## If something goes wrong
+There are no versioned image tags, so the rollback is done through git:
 
-- **Health check fails:** the script re-tags and starts the previous images and exits non-zero.
-- **Bad migration:** `alembic downgrade -1`, or restore from the `pg_dump` taken at the start.
-- **Logs:** `docker compose logs -f backend --since 10m`.
+```bash
+git checkout <last-good-commit>
+docker compose up -d --build
+```
+
+Once the fix is on `main`, the server goes back to `main` with `git checkout main && git pull`.
 
 ## After the release
 
-- Watch error logs for a few minutes.
-- Place a test order through the customer app on the live system.
+- Watch the backend and admin logs for errors.
+- Check the admin panel and the app flows touched by the change.

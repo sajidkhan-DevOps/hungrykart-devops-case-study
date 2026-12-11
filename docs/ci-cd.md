@@ -2,7 +2,7 @@
 
 ## Today: Docker Compose on a VM
 
-Pull requests run tests and build the images so broken code never reaches `main`. Deploys to the server are done with `deploy.sh` (see [release-process.md](release-process.md)).
+Production runs with Docker Compose on one Ubuntu server. A release is `git pull` plus `docker compose up -d --build` by the `deploy` user (see [release-process.md](release-process.md)).
 
 ## Container path: AKS + ACR
 
@@ -20,5 +20,5 @@ flowchart LR
 - **GitHub Actions** builds both images, tags them with the commit SHA, pushes them to ACR and rolls them out.
 - Azure login uses **OIDC**, so there is no Azure secret stored in GitHub.
 
-A sanitized version of the workflow is in [samples/.github/workflows/build-deploy.example.yml](../samples/.github/workflows/build-deploy.example.yml).
+A simplified version of the workflow is in [samples/.github/workflows/build-deploy.example.yml](../samples/.github/workflows/build-deploy.example.yml).
 A complete, runnable version of this pattern with dev/prod environments is in my public repo [azure-aks-multi-env](https://github.com/sajidkhan-DevOps/azure-aks-multi-env).
