@@ -1,0 +1,44 @@
+# Sanitized example of the image pipeline for the AKS path.
+name: build-deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-push-deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: build and push images
+        run: |
+          az acr login --name ${{ vars.ACR_NAME }}
+          for svc in backend admin; do
+            img=${{ vars.ACR_NAME }}.azurecr.io/$svc:${{ github.sha }}
+            docker build -t "$img" "./$svc"
+            docker push "$img"
+          done
+
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+
+      - name: roll out
+        run: |
+          for svc in backend admin; do
+            kubectl set image deployment/$svc $svc=${{ vars.ACR_NAME }}.azurecr.io/$svc:${{ github.sha }}
+            kubectl rollout status deployment/$svc --timeout=180s
+          done
